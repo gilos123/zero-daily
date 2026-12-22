@@ -11,20 +11,33 @@ const words = (text: string) =>
 // Hebrew spelling varies in these letters, as in "ניהול" and "נהול".
 const loose = (word: string) => (word.length > 2 ? word.replace(/[וי]/g, "") : word);
 
-// The share of words that are missing, added or different.
-export function difference(script: string, heard: string): number {
-  const a = words(script).map(loose);
+// How far what is heard is from the script. `missed` is the share of words that are missing, added or different.
+// `worst` is the same share in the worst single line, because one garbled sentence hides in a long recording.
+export function compare(lines: string[], heard: string): { missed: number; worst: number } {
+  const script = lines.flatMap((line, n) => words(line).map((word) => ({ word: loose(word), line: n })));
   const b = words(heard).map(loose);
-  let row = b.map((_, i) => i + 1);
-  row.unshift(0);
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    for (let j = 1; j <= b.length; j++) {
-      next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
-    }
-    row = next;
+  const table = [[0, ...b.map((_, j) => j + 1)]];
+  script.forEach(({ word }, i) => {
+    const row = [i + 1];
+    b.forEach((other, j) => row.push(Math.min(table[i][j + 1] + 1, row[j] + 1, table[i][j] + (word === other ? 0 : 1))));
+    table.push(row);
+  });
+
+  const wrong = lines.map(() => 0);
+  for (let i = script.length, j = b.length; i > 0 || j > 0;) {
+    const line = script[Math.max(i - 1, 0)].line;
+    const same = i > 0 && j > 0 && script[i - 1].word === b[j - 1];
+    if (!same) wrong[line]++;
+    if (i > 0 && j > 0 && table[i][j] === table[i - 1][j - 1] + (same ? 0 : 1)) i--, j--;
+    else if (j > 0 && table[i][j] === table[i][j - 1] + 1) j--;
+    else i--;
   }
-  return Math.round((row[b.length] / a.length) * 100) / 100;
+  const round = (share: number) => Math.round(share * 100) / 100;
+  return {
+    missed: round(table[script.length][b.length] / script.length),
+    // In a very short line, one word that is spelled differently is not a sign of a problem.
+    worst: round(Math.max(...lines.map((line, n) => wrong[n] / Math.max(4, words(line).length)))),
+  };
 }
 
 export async function writeDown(key: string, wav: Uint8Array): Promise<string | null> {

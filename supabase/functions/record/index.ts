@@ -1,10 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { decodeBase64 } from "jsr:@std/encoding@1/base64";
-import { difference, writeDown } from "./listen.ts";
+import { compare, writeDown } from "./listen.ts";
 import { clean, findCues, readWav, writeWav } from "./sound.ts";
 
 const MODELS = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]; // The second is used when the first is busy.
-const MAX_DIFFERENCE = 0.12; // More than this means that lines were skipped or said twice.
+const MAX_MISSED = 0.12; // More than this means that lines were skipped or said twice.
+const MAX_WORST = 0.4; // More than this means that one line was garbled.
 const STYLE =
   "Warm, calm storyteller speaking natural Israeli Hebrew to one listener. Gentle and friendly, relaxed pace, soft voice, short natural pauses between sentences.";
 
@@ -66,9 +67,11 @@ Deno.serve(async (req: Request) => {
     if (checks.clicks || checks.ticks) throw new Error(`the sound is not clean: ${JSON.stringify(checks)}`);
     const wav = writeWav(samples, rate);
     const heard = await writeDown(key, wav);
-    const missed = heard === null ? null : difference(job.lines.join(" "), heard);
-    if (missed !== null && missed > MAX_DIFFERENCE) throw new Error(`what is heard differs by ${missed}: ${heard}`);
-    const path = `${job.id}-${job.attempts}.wav`;
+    const match = heard === null ? null : compare(job.lines, heard);
+    if (match && (match.missed > MAX_MISSED || match.worst > MAX_WORST)) {
+      throw new Error(`what is heard is different (${match.missed}, worst line ${match.worst}): ${heard}`);
+    }
+    const path = `${job.id}-${Date.now()}.wav`; // A new name each time, because browsers keep the old file.
     const upload = await db.storage.from("audio").upload(path, wav, {
       contentType: "audio/wav",
       cacheControl: "31536000",
@@ -80,9 +83,10 @@ Deno.serve(async (req: Request) => {
       path,
       seconds: Math.round((samples.length / rate) * 10) / 10,
       cues: findCues(samples, rate, job.lines),
-      checks: { ...checks, model, missed, heard },
+      checks: { ...checks, ...match, model, heard },
     }).eq("id", job.id);
     if (saved.error) throw saved.error;
+    if (job.path) await db.storage.from("audio").remove([job.path]);
     return Response.json({ recorded: job.id });
   } catch (error) {
     const problem = error instanceof Error ? error.message : JSON.stringify(error);
