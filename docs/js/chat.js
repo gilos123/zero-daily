@@ -45,7 +45,6 @@ export function chatHtml(slug, headingTag = 'h2') {
       <div class="ask-row"><input id="question" type="text" maxlength="500" autocomplete="off" required>
       <button type="submit" class="round" aria-label="לשלוח">${icon('send')}</button></div>
     </form>
-    <label class="check"><input type="checkbox" data-read-answers ${readsAnswers() ? 'checked' : ''}>להקריא לי את התשובות</label>
     <p class="small">התשובות נכתבות בבינה מלאכותית, והיא יכולה לטעות. לא לכתוב כאן פרטים אישיים.</p>
   </section>`;
 }
@@ -106,7 +105,7 @@ export function startChat(root) {
     talk.messages.push(reply);
     thinking.remove();
     // The person may have moved between the tabs of the story meanwhile, which draws a new box.
-    if (talk.show?.(reply) && result.ok && readsAnswers()) player.say(`answer-${talk.messages.length}`, result.text);
+    talk.show?.(reply);
   }
 
   talk.show = (message) => {
@@ -126,7 +125,7 @@ export function startChat(root) {
     ask(text);
   });
 
-  box.querySelector('[data-read-answers]').addEventListener('change', (event) => {
+  box.querySelector('[data-read-answers]')?.addEventListener('change', (event) => {
     saveReadsAnswers(event.target.checked);
     if (!event.target.checked && player.snapshot().id?.startsWith('answer-')) player.pause();
   });

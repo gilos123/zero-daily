@@ -27,8 +27,17 @@ function stopVoice() {
   synth?.cancel();
 }
 
+// The device voice clicked between sentences and misread Hebrew. Nothing is spoken until recorded audio replaces it.
+const DEVICE_VOICE = false;
+
 async function speakLine() {
   stopVoice();
+  if (!DEVICE_VOICE) {
+    state.playing = false;
+    state.problem = 'הקול כבוי עכשיו. קול חדש בהכנה. בינתיים אפשר לקרוא כאן.';
+    emit();
+    return;
+  }
   const mine = turn;
   state.playing = true;
   state.problem = '';
