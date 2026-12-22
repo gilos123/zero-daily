@@ -10,23 +10,23 @@ import numpy as np
 from PIL import Image
 
 SIZE = 800  # Width and height of a picture on the site.
-FLAT = 14  # A line of pixels that varies less than this has one color, like a gap or a frame.
+FRAME = 0.018  # The part of a panel's side that a hand-drawn frame may take.
 
 
-def flat_lines(gray):
-    """For each row: does it have one color from side to side?"""
-    return gray.std(axis=1) < FLAT
+def white_lines(gray):
+    """For each row: is it white from side to side?"""
+    return (gray.std(axis=1) < 14) & (gray.mean(axis=1) > 200)
 
 
 def find_gap(gray):
     """The first and last row of the gap that is nearest to the middle."""
     height = len(gray)
-    flat = flat_lines(gray) & (gray.mean(axis=1) > 170)
+    white = white_lines(gray)
     gaps, start = [], None
     for y in range(int(height * 0.35), int(height * 0.65) + 1):
-        if flat[y] and start is None:
+        if white[y] and start is None:
             start = y
-        if not flat[y] and start is not None:
+        if not white[y] and start is not None:
             gaps.append((start, y - 1))
             start = None
     if not gaps:
@@ -35,10 +35,12 @@ def find_gap(gray):
 
 
 def trim(gray):
-    """How many rows at the top belong to the margin or to a drawn frame."""
-    limit = int(len(gray) * 0.06)
-    flat = flat_lines(gray)[:limit]
-    return int(np.flatnonzero(flat)[-1]) + 1 if flat.any() and flat[0] else 0
+    """How many rows at the top belong to the white margin and to the drawn frame."""
+    white = white_lines(gray)
+    margin = 0
+    while margin < len(gray) * 0.2 and white[margin]:
+        margin += 1
+    return margin + round(len(gray) * FRAME)
 
 
 def panel(page, box):
