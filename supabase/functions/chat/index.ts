@@ -2,7 +2,11 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { PERSONA } from "./persona.ts";
 
 const SITE = "https://gilos123.github.io";
-const MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]; // The second answers when the first is busy.
+// Tried in this order. The light models come first: on the free tier the big ones were slow and often overloaded.
+const MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.6-flash", "gemini-4-hydrogen"];
+const MODEL_TIMEOUT_MS = 8_000;
+const BUSY_REST_MS = 3 * 60_000;
+const busyUntil = new Map<string, number>(); // A busy model is skipped for a while.
 const MAX_QUESTION = 500;
 const MAX_TURNS = 6;
 const VISITOR_LIMIT = 40; // questions a day
@@ -57,6 +61,7 @@ async function loadKnowledge(slug: string | null): Promise<string> {
   if (items.error) throw items.error;
   if (glossary.error) throw glossary.error;
 
+  const label = (item: { title: string; is_sample: boolean }) => item.title + (item.is_sample ? " (לדוגמה, סיפור בדוי)" : "");
   const open = items.data.find((i) => i.slug === slug);
   const parts: string[] = [];
   if (open) {
@@ -64,10 +69,10 @@ async function loadKnowledge(slug: string | null): Promise<string> {
       .filter((c) => c.kind !== "comic" || open.contents.length === 1)
       .map((c) => readableBody(c.kind, c.body));
     parts.push(
-      `הסיפור שפתוח עכשיו${open.is_sample ? " (לדוגמה)" : ""}: ${open.title}\n${open.summary}\n${texts.join("\n")}\nמה לקחת מזה: ${open.takeaway ?? ""}`,
+      `הסיפור שפתוח עכשיו: ${label(open)}\n${open.summary}\n${texts.join("\n")}\nמה לקחת מזה: ${open.takeaway ?? ""}`,
     );
   }
-  parts.push("כל הסיפורים באתר:\n" + items.data.map((i) => `- ${i.title}: ${i.summary}`).join("\n"));
+  parts.push("כל הסיפורים באתר:\n" + items.data.map((i) => `- ${label(i)}: ${i.summary}`).join("\n"));
   parts.push(
     "מילון:\n" + glossary.data.map((g) => `- ${g.term} (${g.term_en}): ${g.explanation} ${g.example ?? ""}`).join("\n"),
   );
@@ -79,7 +84,7 @@ async function askModel(model: string, key: string, system: string, turns: Turn[
   return await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: turns.map((t) => ({ role: t.role, parts: [{ text: t.text }] })),
@@ -89,10 +94,12 @@ async function askModel(model: string, key: string, system: string, turns: Turn[
 }
 
 async function answer(key: string, system: string, turns: Turn[]): Promise<string | null> {
-  for (const model of MODELS) {
+  const free = MODELS.filter((model) => (busyUntil.get(model) ?? 0) < Date.now());
+  for (const model of free.length ? free : MODELS) {
     try {
       const res = await askModel(model, key, system, turns);
       if (!res.ok) {
+        if (res.status === 429 || res.status === 503) busyUntil.set(model, Date.now() + BUSY_REST_MS);
         console.error("model error", model, res.status, (await res.text()).slice(0, 300));
         continue;
       }
@@ -102,6 +109,7 @@ async function answer(key: string, system: string, turns: Turn[]): Promise<strin
       if (text) return text;
       console.error("empty answer", model, data.candidates?.[0]?.finishReason, data.promptFeedback?.blockReason);
     } catch (error) {
+      busyUntil.set(model, Date.now() + BUSY_REST_MS);
       console.error("model call failed", model, error instanceof Error ? error.name : "unknown");
     }
   }
