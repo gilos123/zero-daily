@@ -13,17 +13,19 @@ const TEXT_SIZES = [['regular', 'רגיל'], ['large', 'גדול'], ['huge', 'ג
 
 let items = null;
 let textSize = 'large';
-const playable = new Map(); // id -> { title, lines }, for the buttons on the page now.
+const playable = new Map(); // id -> { title, tracks }, for the buttons on the page now.
 
 const plural = (count, one, two, many) => (count === 1 ? one : count === 2 ? two : `${count} ${many}`);
-const minutesText = (count) => plural(count, 'דקה', 'שתי דקות', 'דקות');
+const minutesText = (seconds) => plural(Math.max(1, Math.round(seconds / 60)), 'דקה', 'שתי דקות', 'דקות');
 const kindsOf = (item) => Object.keys(KINDS).filter((kind) => item.contents[kind]);
 const link = (item, kind) => `#/item/${encodeURIComponent(item.slug)}/${kind}`;
 const urgentBadge = (item) => (item.severity === 'urgent' ? `<span class="badge urgent">${icon('urgent', 22)}דחוף</span>` : '');
 const sampleNote = '<p class="small">הסיפורים כאן בדויים. הם דוגמאות, עד שהסוכן יתחיל לעבוד.</p>';
 
-function register(id, title, lines) {
-  playable.set(id, { title, lines });
+const waitingNote = '<p class="problem">ההקלטה עוד לא מוכנה. בינתיים אפשר לקרוא.</p>';
+
+function register(id, title, tracks) {
+  playable.set(id, { title, tracks });
   return escapeHtml(id);
 }
 
@@ -32,6 +34,12 @@ function readableLines(item, kind) {
   if (kind === 'podcast') return body.lines;
   if (kind === 'story') return body.paragraphs;
   return body.panels.flatMap((panel) => [panel.caption, panel.speech].filter(Boolean));
+}
+
+// What the player needs in order to play one content, or null if it was not recorded yet.
+function trackOf(item, kind) {
+  const recording = item.contents[kind]?.recording;
+  return recording ? { ...recording, seconds: Number(recording.seconds), lines: readableLines(item, kind) } : null;
 }
 
 function playButton(id, text) {
@@ -71,17 +79,17 @@ function homeScreen() {
   }
   const today = items.filter((item) => item.published_on === items[0].published_on);
   const earlier = items.filter((item) => item.published_on !== items[0].published_on);
-  const talks = today.filter((item) => item.contents.podcast);
-  const minutes = talks.reduce((sum, item) => sum + (item.contents.podcast.minutes || 1), 0);
+  const tracks = today.map((item) => trackOf(item, 'podcast')).filter(Boolean);
+  const length = minutesText(tracks.reduce((sum, track) => sum + track.seconds, 0));
   const waiting = plural(today.length, 'סיפור אחד מחכה', 'שני סיפורים מחכים', 'סיפורים מחכים');
-  const id = talks.length && register('today', 'פודקאסט היום', talks.flatMap((item) => item.contents.podcast.body.lines));
+  const id = tracks.length && register('today', 'פודקאסט היום', tracks);
 
   return {
     title: 'היום',
     html: `<section class="hero"><div class="hero-text">
         <h1>${greeting()}. ${today.length === 3 ? 'שלושה סיפורים מחכים' : waiting} לך.</h1>
         <p>הינשוף קרא הכול בלילה, ובחר רק את מה שחשוב.</p>
-        ${talks.length ? `<div class="mini-player" data-player="${id}">${roundPlay(id, 'פודקאסט היום')}<div class="mini-player-text"><strong>פודקאסט היום</strong><span data-line data-idle="${minutesText(minutes)}">${minutesText(minutes)}</span><progress data-progress max="1" value="0" aria-label="כמה כבר הושמע"></progress></div></div><p class="problem" data-problem role="status"></p>` : ''}
+        ${tracks.length ? `<div class="mini-player" data-player="${id}">${roundPlay(id, 'פודקאסט היום')}<div class="mini-player-text"><strong>פודקאסט היום</strong><span data-line data-idle="${length}">${length}</span><progress data-progress max="1" value="0" aria-label="כמה כבר הושמע"></progress></div></div><p class="problem" data-problem role="status"></p>` : waitingNote}
       </div><div class="hero-picture">${nightCity()}</div></section>
       <section class="stack"><h2>הסיפורים של היום</h2>${card(today[0], true)}<div class="cards">${today.slice(1).map((item) => card(item, false)).join('')}</div></section>
       ${earlier.length ? `<section class="stack"><h2>מהימים הקודמים</h2><div class="cards">${earlier.map((item) => card(item, false)).join('')}</div></section>` : ''}
@@ -93,26 +101,28 @@ const WAVE = [18, 34, 52, 28, 62, 40, 22, 48, 70, 36, 20, 44, 58, 30, 24, 66, 42
 
 function podcastView(item) {
   const { lines } = item.contents.podcast.body;
-  const id = register(`${item.slug}/podcast`, item.title, lines);
+  const track = trackOf(item, 'podcast');
+  const id = track && register(`${item.slug}/podcast`, item.title, [track]);
   const bars = WAVE.map((h, i) => `<rect x="${i * 15}" y="${40 - h / 2}" width="8" height="${h}" rx="4"/>`).join('');
-  return `<section class="player" data-player="${id}" aria-label="נגן">
+  return `<section class="player" ${track ? `data-player="${id}"` : ''} aria-label="נגן">
       <div class="player-picture">${drawScene(item.cover, item.cover?.alt)}</div>
       <div class="player-lines"><p data-line>${escapeHtml(lines[0])}</p><p class="next" data-next>${escapeHtml(lines[1] || '')}</p></div>
-      <svg class="wave" viewBox="0 0 593 80" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>
+      ${track ? `<svg class="wave" viewBox="0 0 593 80" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>
       <p class="player-count" data-count>משפט 1 מתוך ${lines.length}</p>
-      <div class="player-buttons"><button type="button" class="ghost" data-move="-1">הקודם</button>${roundPlay(id, item.title)}<button type="button" class="ghost" data-move="1">הבא</button><button type="button" class="ghost" data-rate>מהירות <span data-rate-text>1</span></button></div>
-      <p class="problem" data-problem role="status"></p>
+      <div class="player-buttons"><button type="button" class="ghost" data-move="-1">הקודם</button>${roundPlay(id, item.title)}<button type="button" class="ghost" data-move="1">הבא</button></div>
+      <p class="problem" data-problem role="status"></p>` : waitingNote}
     </section>
     <details class="transcript"><summary>כל הטקסט</summary>${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}</details>`;
 }
 
 function storyView(item) {
   const { paragraphs } = item.contents.story.body;
-  const id = register(`${item.slug}/story`, item.title, paragraphs);
+  const track = trackOf(item, 'story');
+  const id = track && register(`${item.slug}/story`, item.title, [track]);
   const sizes = TEXT_SIZES.map(([size, label]) => `<button type="button" class="size ${size}" data-size="${size}" aria-label="${label}" aria-pressed="${size === textSize}">א</button>`).join('');
-  return `<article class="story" data-player="${id}">
+  return `<article class="story" ${track ? `data-player="${id}"` : ''}>
       <div class="story-picture">${drawScene(item.cover, item.cover?.alt)}</div>
-      <div class="story-text"><div class="story-tools">${playButton(id, 'להקריא לי')}<div class="sizes" role="group" aria-label="גודל הטקסט">${sizes}</div></div>
+      <div class="story-text"><div class="story-tools">${track ? playButton(id, 'להקריא לי') : ''}<div class="sizes" role="group" aria-label="גודל הטקסט">${sizes}</div></div>
       <p class="problem" data-problem role="status"></p>
       <div class="paragraphs ${textSize}">${paragraphs.map((p, i) => `<p data-spoken="${i}">${escapeHtml(p)}</p>`).join('')}</div></div>
     </article>`;
@@ -120,14 +130,15 @@ function storyView(item) {
 
 function comicView(item) {
   const { panels } = item.contents.comic.body;
-  const id = register(`${item.slug}/comic`, item.title, readableLines(item, 'comic'));
+  const track = trackOf(item, 'comic');
+  const id = track && register(`${item.slug}/comic`, item.title, [track]);
   let spoken = 0;
   const cells = panels.map((panel) => {
     const caption = panel.caption ? `<p class="caption" data-spoken="${spoken++}">${escapeHtml(panel.caption)}</p>` : '';
     const speech = panel.speech ? `<p class="speech" data-spoken="${spoken++}">״${escapeHtml(panel.speech)}״</p>` : '';
     return `<li>${caption}${drawScene(panel.scene, panel.alt)}${speech}</li>`;
   });
-  return `<div class="stack" data-player="${id}"><div>${playButton(id, 'להקריא לי')}</div><p class="problem" data-problem role="status"></p>
+  return `<div class="stack" ${track ? `data-player="${id}"` : ''}>${track ? `<div>${playButton(id, 'להקריא לי')}</div>` : ''}<p class="problem" data-problem role="status"></p>
     <ol class="comic" aria-label="קומיקס, ${panels.length} תמונות">${cells.join('')}</ol></div>`;
 }
 
@@ -213,20 +224,18 @@ function showPlayer(state) {
   }
   for (const box of main.querySelectorAll('[data-player]')) {
     const mine = state.id === box.dataset.player;
-    const { lines } = playable.get(box.dataset.player);
+    const lines = playable.get(box.dataset.player).tracks.flatMap((track) => track.lines);
     const index = mine ? state.index : 0;
     const line = box.querySelector('[data-line]');
-    if (line) line.textContent = line.dataset.idle && !(mine && (state.playing || index)) ? line.dataset.idle : lines[index];
+    if (line) line.textContent = mine && state.loading ? 'טוען את ההקלטה…' : line.dataset.idle && !(mine && (state.playing || index)) ? line.dataset.idle : lines[index];
     const next = box.querySelector('[data-next]');
     if (next) next.textContent = lines[index + 1] || '';
     const counter = box.querySelector('[data-count]');
     if (counter) counter.textContent = `משפט ${index + 1} מתוך ${lines.length}`;
     const progress = box.querySelector('[data-progress]');
-    if (progress) progress.value = mine ? index / lines.length : 0;
+    if (progress) progress.value = mine ? state.part : 0;
     const bars = box.querySelectorAll('.wave rect');
     bars.forEach((bar, i) => bar.classList.toggle('played', mine && i / bars.length < (index + 1) / lines.length && (state.playing || index > 0)));
-    const rate = box.querySelector('[data-rate-text]');
-    if (rate) rate.textContent = String(state.rate);
     box.querySelectorAll('[data-spoken]').forEach((el) => el.classList.toggle('spoken-now', mine && state.playing && Number(el.dataset.spoken) === index));
   }
   for (const problem of main.querySelectorAll('[data-problem]')) problem.textContent = state.problem;
@@ -237,14 +246,12 @@ main.addEventListener('click', (event) => {
   const move = event.target.closest('[data-move]');
   const size = event.target.closest('[data-size]');
   if (play) {
-    const { title, lines } = playable.get(play.dataset.play);
-    player.toggle(play.dataset.play, title, lines);
+    const { title, tracks } = playable.get(play.dataset.play);
+    player.toggle(play.dataset.play, title, tracks);
   } else if (move) {
     const { player: id } = move.closest('[data-player]').dataset;
-    const { title, lines } = playable.get(id);
-    player.move(id, title, lines, Number(move.dataset.move));
-  } else if (event.target.closest('[data-rate]')) {
-    player.nextRate();
+    const { title, tracks } = playable.get(id);
+    player.move(id, title, tracks, Number(move.dataset.move));
   } else if (size) {
     textSize = size.dataset.size;
     main.querySelector('.paragraphs').className = `paragraphs ${textSize}`;

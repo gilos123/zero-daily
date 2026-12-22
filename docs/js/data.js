@@ -11,10 +11,10 @@ async function read(path) {
 // Newest day first, and the urgent stories first within a day.
 export async function loadItems() {
   const items = await read(
-    'items?select=slug,title,summary,takeaway,severity,source_name,source_url,cover,published_on,is_sample,contents(kind,body,minutes)&order=published_on.desc&limit=30',
+    'items?select=slug,title,summary,takeaway,severity,source_name,source_url,cover,published_on,is_sample,contents(kind,body,recordings(path,seconds,cues))&order=published_on.desc&limit=30',
   );
   return items
-    .map((item) => ({ ...item, contents: Object.fromEntries(item.contents.map((c) => [c.kind, c])) }))
+    .map((item) => ({ ...item, contents: Object.fromEntries(item.contents.map(({ recordings, ...c }) => [c.kind, { ...c, recording: recordings }])) }))
     .sort((a, b) => b.published_on.localeCompare(a.published_on) || SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 }
 

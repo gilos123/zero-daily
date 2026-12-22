@@ -7,7 +7,6 @@ const SUGGESTIONS = {
   item: ['להסביר לי בדוגמה מהחיים', 'איך בודקים את זה בבדיקת חדירה?', 'איך מתגוננים מזה?'],
   general: ['מה הסיפור הכי חשוב היום?', 'מה זאת חולשת יום אפס?', 'איך עובדת בדיקת חדירה?'],
 };
-const VOICE_SETTING = 'zerodaily-read-answers';
 
 const talks = new Map(); // One conversation for each story, kept until the page closes.
 let stopListening = null;
@@ -15,22 +14,6 @@ let stopListening = null;
 function talkFor(slug) {
   if (!talks.has(slug)) talks.set(slug, { messages: [], used: new Set(), waiting: false });
   return talks.get(slug);
-}
-
-function readsAnswers() {
-  try {
-    return localStorage.getItem(VOICE_SETTING) !== 'no';
-  } catch {
-    return true;
-  }
-}
-
-function saveReadsAnswers(on) {
-  try {
-    localStorage.setItem(VOICE_SETTING, on ? 'yes' : 'no');
-  } catch {
-    // The setting lasts until the page closes when the browser blocks storage.
-  }
 }
 
 export function chatHtml(slug, headingTag = 'h2') {
@@ -123,11 +106,6 @@ export function startChat(root) {
     if (!text || talk.waiting) return;
     input.value = '';
     ask(text);
-  });
-
-  box.querySelector('[data-read-answers]')?.addEventListener('change', (event) => {
-    saveReadsAnswers(event.target.checked);
-    if (!event.target.checked && player.snapshot().id?.startsWith('answer-')) player.pause();
   });
 
   mic?.addEventListener('click', () => {
