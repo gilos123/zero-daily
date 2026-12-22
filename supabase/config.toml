@@ -1,0 +1,5 @@
+project_id = "zero-daily"
+
+# The function checks the publishable key itself. The platform check only understands the old JWT keys.
+[functions.chat]
+verify_jwt = false
