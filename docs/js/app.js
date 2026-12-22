@@ -128,6 +128,12 @@ function storyView(item) {
     </article>`;
 }
 
+// A picture from docs/img/comics, or a drawing until there is one.
+function panelArt({ image, alt, scene }) {
+  if (!/^[a-z0-9-]+\.webp$/.test(image ?? '')) return drawScene(scene, alt);
+  return `<img class="picture" src="img/comics/${image}" alt="${escapeHtml(alt)}" width="800" height="800">`;
+}
+
 function comicView(item) {
   const { panels } = item.contents.comic.body;
   const track = trackOf(item, 'comic');
@@ -136,7 +142,7 @@ function comicView(item) {
   const cells = panels.map((panel) => {
     const caption = panel.caption ? `<p class="caption" data-spoken="${spoken++}">${escapeHtml(panel.caption)}</p>` : '';
     const speech = panel.speech ? `<p class="speech" data-spoken="${spoken++}">״${escapeHtml(panel.speech)}״</p>` : '';
-    return `<li>${caption}${drawScene(panel.scene, panel.alt)}${speech}</li>`;
+    return `<li>${caption}${panelArt(panel)}${speech}</li>`;
   });
   return `<div class="stack" ${track ? `data-player="${id}"` : ''}>${track ? `<div>${playButton(id, 'להקריא לי')}</div>` : ''}<p class="problem" data-problem role="status"></p>
     <ol class="comic" aria-label="קומיקס, ${panels.length} תמונות">${cells.join('')}</ol></div>`;
