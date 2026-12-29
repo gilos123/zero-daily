@@ -177,6 +177,7 @@ progress::-moz-progress-bar { background: var(--yellow); }
 .run-owl { width: 170px; height: 187px; }
 .draft { background: var(--card); border: 4px solid var(--yellow); border-radius: 28px; padding: 32px 36px; display: flex; flex-direction: column; gap: 18px; }
 .letter { background: var(--page); border-radius: 20px; padding: 22px 26px; display: flex; flex-direction: column; gap: 8px; }
+.letter-body { white-space: pre-line; overflow-wrap: anywhere; }
 .decisions { display: flex; flex-direction: column; gap: 12px; }
 .decisions li { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; background: var(--card); border-radius: 20px; padding: 18px 24px; }
 .decisions h3 { font-size: 22px; font-weight: 700; }

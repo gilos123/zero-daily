@@ -195,8 +195,8 @@ function draftCard(row) {
   const where = row.is_sample
     ? '<p class="small">זו דוגמה. כשהסוכן יחובר, הטיוטה תחכה ב-Gmail של חשבון הבדיקה.</p>'
     : '<p><a class="button blue" href="https://mail.google.com/mail/#drafts" rel="noopener noreferrer" target="_blank">לפתוח את הטיוטה ב-Gmail</a></p>';
-  return `<section class="draft"><h2>טיוטת מייל מחכה לאישור שלך</h2><p>${escapeHtml(row.reason)}. לכן הכנתי טיוטה, ולא שלחתי.</p>
-    <div class="letter"><p><strong>אל:</strong> ${escapeHtml(to)}</p><p><strong>נושא:</strong> ${escapeHtml(subject)}</p><p>${escapeHtml(body)}</p></div>${where}</section>`;
+  return `<section class="draft"><h2>טיוטת מייל מחכה לאישור שלך</h2><p>${escapeHtml(row.reason.replace(/\.$/, ''))}. לכן הכנתי טיוטה, ולא שלחתי.</p>
+    <div class="letter"><p><strong>אל:</strong> ${escapeHtml(to)}</p><p><strong>נושא:</strong> ${escapeHtml(subject)}</p><p class="letter-body">${escapeHtml(body)}</p></div>${where}</section>`;
 }
 
 async function agentScreen() {
