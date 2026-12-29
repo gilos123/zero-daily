@@ -67,8 +67,9 @@ Deno.serve(async (req: Request) => {
     if (checks.clicks || checks.ticks) throw new Error(`the sound is not clean: ${JSON.stringify(checks)}`);
     const wav = writeWav(samples, rate);
     const heard = await writeDown(key, wav);
-    const match = heard === null ? null : compare(job.lines, heard);
-    if (match && (match.missed > MAX_MISSED || match.worst > MAX_WORST)) {
+    if (heard === null) throw new Error("nobody could listen to the recording, so it was not checked");
+    const match = compare(job.lines, heard);
+    if (match.missed > MAX_MISSED || match.worst > MAX_WORST) {
       throw new Error(`what is heard is different (${match.missed}, worst line ${match.worst}): ${heard}`);
     }
     const path = `${job.id}-${Date.now()}.wav`; // A new name each time, because browsers keep the old file.
