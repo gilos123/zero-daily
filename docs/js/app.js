@@ -21,6 +21,7 @@ const kindsOf = (item) => Object.keys(KINDS).filter((kind) => item.contents[kind
 const link = (item, kind) => `#/item/${encodeURIComponent(item.slug)}/${kind}`;
 const urgentBadge = (item) => (item.severity === 'urgent' ? `<span class="badge urgent">${icon('urgent', 22)}דחוף</span>` : '');
 const sampleNote = '<p class="small">הסיפורים כאן בדויים. הם דוגמאות, עד שהסוכן יתחיל לעבוד.</p>';
+const oneSampleNote = '<p class="small">הסיפור הזה בדוי. הוא נכתב לדוגמה, לפני שהסוכן התחיל לעבוד.</p>';
 
 const waitingNote = '<p class="problem">ההקלטה עוד לא מוכנה. בינתיים אפשר לקרוא.</p>';
 
@@ -77,8 +78,11 @@ function homeScreen() {
   if (!items.length) {
     return { title: 'היום', html: `<section class="hero"><div class="hero-text"><h1>עוד אין סיפורים</h1><p>הינשוף יביא סיפורים חדשים אחרי הסריקה הבאה.</p></div><div class="hero-picture">${nightCity()}</div></section>` };
   }
-  const today = items.filter((item) => item.published_on === items[0].published_on);
-  const earlier = items.filter((item) => item.published_on !== items[0].published_on);
+  const real = items.filter((item) => !item.is_sample);
+  const shown = real.length ? real : items; // The samples leave this screen when the first real story arrives.
+  const today = shown.filter((item) => item.published_on === shown[0].published_on);
+  const earlier = shown.filter((item) => item.published_on !== shown[0].published_on);
+  const isToday = shown[0].published_on === new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jerusalem' });
   const tracks = today.map((item) => trackOf(item, 'podcast')).filter(Boolean);
   const length = minutesText(tracks.reduce((sum, track) => sum + track.seconds, 0));
   const waiting = plural(today.length, 'סיפור אחד מחכה', 'שני סיפורים מחכים', 'סיפורים מחכים');
@@ -91,9 +95,9 @@ function homeScreen() {
         <p>הינשוף קרא הכול בלילה, ובחר רק את מה שחשוב.</p>
         ${tracks.length ? `<div class="mini-player" data-player="${id}">${roundPlay(id, 'פודקאסט היום')}<div class="mini-player-text"><strong>פודקאסט היום</strong><span data-line data-idle="${length}">${length}</span><progress data-progress max="1" value="0" aria-label="כמה כבר הושמע"></progress></div></div><p class="problem" data-problem role="status"></p>` : waitingNote}
       </div><div class="hero-picture">${nightCity()}</div></section>
-      <section class="stack"><h2>הסיפורים של היום</h2>${card(today[0], true)}<div class="cards">${today.slice(1).map((item) => card(item, false)).join('')}</div></section>
+      <section class="stack"><h2>${isToday || !real.length ? 'הסיפורים של היום' : 'הסיפורים האחרונים'}</h2>${card(today[0], true)}<div class="cards">${today.slice(1).map((item) => card(item, false)).join('')}</div></section>
       ${earlier.length ? `<section class="stack"><h2>מהימים הקודמים</h2><div class="cards">${earlier.map((item) => card(item, false)).join('')}</div></section>` : ''}
-      ${items.some((item) => item.is_sample) ? sampleNote : ''}`,
+      ${real.length ? '' : sampleNote}`,
   };
 }
 
@@ -166,7 +170,7 @@ function itemScreen(slug, wanted) {
         ${kind ? VIEWS[kind](item) : '<p>הסיפור הזה עוד לא מוכן.</p>'}
         ${item.takeaway ? `<p class="takeaway"><strong>מה לקחת מזה:</strong> ${escapeHtml(item.takeaway)}</p>` : ''}
         ${item.source_url ? `<p><a href="${escapeHtml(item.source_url)}" rel="noopener noreferrer" target="_blank">לכתבה המקורית${item.source_name ? ` באתר ${escapeHtml(item.source_name)}` : ''} (נפתחת בלשונית חדשה)</a></p>` : ''}
-        ${item.is_sample ? sampleNote : ''}
+        ${item.is_sample ? oneSampleNote : ''}
       </div>${chatHtml(item.slug)}</div>`,
   };
 }
